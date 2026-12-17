@@ -748,8 +748,6 @@ async function notify(title, message, opts = {}){
     return id;
   }catch(e){
     // Pas de réseau : on garde le message et on le renvoie dès que le Wi-Fi revient
-    if(e && e.rejected) { toast(t("errSend"), true); return null; }
-    body.queuedAt = Date.now();
     outbox.push(body); store("kota_outbox", outbox); updateNet();
     toast(t("queued"), true);
     return id;
@@ -759,45 +757,21 @@ async function postNtfy(body){
   const ctl = ("AbortController" in window) ? new AbortController() : null;
   const tm = setTimeout(() => { if(ctl) ctl.abort(); }, 8000);
   try{
-    const send = Object.assign({}, body); delete send.queuedAt;
-    let r;
-    try{ r = await fetch(serverUrl() + "/", { method:"POST", body: JSON.stringify(send), signal: ctl ? ctl.signal : undefined }); }
-    catch(e){ netOk = false; throw e; }
-    // Le serveur a répondu : internet fonctionne, même si le message est refusé
-    netOk = true;
-    if(!r.ok){
-      const err = new Error(r.status);
-      // Refus définitif (message invalide) : inutile de le renvoyer en boucle
-      err.rejected = r.status >= 400 && r.status < 500 && r.status !== 429 && r.status !== 408;
-      throw err;
-    }
-    return true;
-  }
+    const r = await fetch(serverUrl() + "/", { method:"POST", body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
+    if(!r.ok) throw new Error(r.status);
+    netOk = true; return true;
+  }catch(e){ netOk = false; throw e; }
   finally{ clearTimeout(tm); updateNet(); }
 }
 let outbox = load("kota_outbox") || [], netOk = true, flushing = false;
-// Messages en attente : on oublie ceux de plus de 3 heures (ils n'ont plus de sens)
-const OUTBOX_MAX_AGE = 3 * 3600000;
-outbox.forEach(b => { if(!b.queuedAt) b.queuedAt = Date.now(); });
-function pruneOutbox(){
-  const n = outbox.length;
-  outbox = outbox.filter(b => Date.now() - (b.queuedAt || 0) < OUTBOX_MAX_AGE);
-  if(outbox.length !== n || n) store("kota_outbox", outbox);
-}
-pruneOutbox();
 async function flushOutbox(){
-  pruneOutbox();
   if(flushing || !outbox.length) return;
   flushing = true;
   try{
     while(outbox.length){
       const b = outbox[0];
       b.message = (b.message || "") + "\n\n⏱ Envoyé en retard (coupure Wi-Fi)";
-      try{ await postNtfy(b); }catch(e){
-        b.message = b.message.replace(/\n\n⏱ Envoyé en retard \(coupure Wi-Fi\)$/, "");
-        if(e && e.rejected){ outbox.shift(); store("kota_outbox", outbox); continue; }
-        break;
-      }
+      try{ await postNtfy(b); }catch(e){ b.message = b.message.replace(/\n\n⏱ Envoyé en retard \(coupure Wi-Fi\)$/, ""); break; }
       outbox.shift(); store("kota_outbox", outbox);
     }
   } finally { flushing = false; updateNet(); }
@@ -809,41 +783,13 @@ function updateNet(){
     el.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:40;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:#8C2B1F;color:#fff;font-weight:600;text-align:center;display:none";
     document.body.appendChild(el);
   }
-  // Le bandeau ne dépend que de la connexion réelle, pas des messages en attente
-  const off = !navigator.onLine || !netOk;
-  el.textContent = "📶 " + t("offline") + "  ·  v9";
-  if(!el.dataset.diag){
-    el.dataset.diag = "1"; el.style.cursor = "pointer";
-    el.addEventListener("click", async () => {
-      const r = [];
-      r.push("Navigateur en ligne : " + (navigator.onLine ? "oui" : "NON"));
-      const probe = async (label, url, opts) => {
-        const t0 = Date.now();
-        try{ const x = await fetch(url, Object.assign({ cache:"no-store" }, opts || {})); r.push(label + " : OK (" + (x.status || "opaque") + ", " + (Date.now() - t0) + " ms)"); }
-        catch(e){ r.push(label + " : ÉCHEC (" + (e && e.message || e) + ")"); }
-      };
-      await probe("Site GitHub", location.href.split("#")[0]);
-      await probe("Google", "https://www.google.com/favicon.ico", { mode:"no-cors" });
-      await probe("Notifications " + serverUrl(), serverUrl() + "/v1/health");
-      r.push("Messages en attente : " + outbox.length);
-      r.push("Serveur réglé : " + serverUrl() + " / canal : " + (cfg.topic || "aucun"));
-      alert(r.join("\n"));
-    });
-  }
+  const off = !navigator.onLine || !netOk || outbox.length > 0;
+  el.textContent = "📶 " + t("offline");
   el.style.display = off ? "block" : "none";
 }
 window.addEventListener("online", () => { netOk = true; flushOutbox(); updateNet(); });
 window.addEventListener("offline", updateNet);
 setInterval(() => { if(outbox.length) flushOutbox(); }, 15000);
-// Vérifie régulièrement la connexion pour que le bandeau disparaisse tout seul
-async function checkNet(){
-  if(outbox.length) return flushOutbox();
-  try{ await fetch(serverUrl() + "/v1/health", { cache:"no-store" }); netOk = true; }
-  catch(e){ netOk = false; }
-  updateNet();
-}
-setInterval(checkNet, 30000);
-document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") checkNet(); });
 setTimeout(() => { updateNet(); flushOutbox(); }, 1500);
 let es = null;
 function listenAcks(){
