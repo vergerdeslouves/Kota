@@ -757,7 +757,15 @@ async function postNtfy(body){
   const ctl = ("AbortController" in window) ? new AbortController() : null;
   const tm = setTimeout(() => { if(ctl) ctl.abort(); }, 8000);
   try{
-    const r = await fetch(serverUrl() + "/", { method:"POST", body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
+    let r;
+    try{ r = await fetch(serverUrl() + "/", { method:"POST", body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined }); }
+    catch(e){ r = null; }
+    if(!r || !r.ok){
+      // Plan B : envoi simple sur l'adresse du canal (sans JSON ni bouton « On arrive »)
+      const q = new URLSearchParams({ title: body.title || "", priority: String(body.priority || 3) });
+      if(body.tags && body.tags.length) q.set("tags", body.tags.join(","));
+      r = await fetch(serverUrl() + "/" + encodeURIComponent(body.topic) + "?" + q.toString(), { method:"POST", body: body.message || "" });
+    }
     if(!r.ok) throw new Error(r.status);
     netOk = true; return true;
   }catch(e){ netOk = false; throw e; }
