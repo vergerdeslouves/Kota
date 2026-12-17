@@ -811,7 +811,25 @@ function updateNet(){
   }
   // Le bandeau ne dépend que de la connexion réelle, pas des messages en attente
   const off = !navigator.onLine || !netOk;
-  el.textContent = "📶 " + t("offline");
+  el.textContent = "📶 " + t("offline") + "  ·  v9";
+  if(!el.dataset.diag){
+    el.dataset.diag = "1"; el.style.cursor = "pointer";
+    el.addEventListener("click", async () => {
+      const r = [];
+      r.push("Navigateur en ligne : " + (navigator.onLine ? "oui" : "NON"));
+      const probe = async (label, url, opts) => {
+        const t0 = Date.now();
+        try{ const x = await fetch(url, Object.assign({ cache:"no-store" }, opts || {})); r.push(label + " : OK (" + (x.status || "opaque") + ", " + (Date.now() - t0) + " ms)"); }
+        catch(e){ r.push(label + " : ÉCHEC (" + (e && e.message || e) + ")"); }
+      };
+      await probe("Site GitHub", location.href.split("#")[0]);
+      await probe("Google", "https://www.google.com/favicon.ico", { mode:"no-cors" });
+      await probe("Notifications " + serverUrl(), serverUrl() + "/v1/health");
+      r.push("Messages en attente : " + outbox.length);
+      r.push("Serveur réglé : " + serverUrl() + " / canal : " + (cfg.topic || "aucun"));
+      alert(r.join("\n"));
+    });
+  }
   el.style.display = off ? "block" : "none";
 }
 window.addEventListener("online", () => { netOk = true; flushOutbox(); updateNet(); });
