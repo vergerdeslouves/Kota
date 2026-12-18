@@ -365,7 +365,7 @@ label.f{display:block;margin:14px 0 6px;color:var(--birch-dim);font-size:15px;fo
 </section>
 
 <section class="sheet" id="sh-admin" role="dialog">
-  <div class="sheet-head"><h3>Espace équipe <small style="font-family:var(--ui);font-size:15px;color:var(--birch-dim)">version 22</small></h3><button class="close" data-close aria-label="Fermer">×</button></div>
+  <div class="sheet-head"><h3>Espace équipe <small style="font-family:var(--ui);font-size:15px;color:var(--birch-dim)">version 23</small></h3><button class="close" data-close aria-label="Fermer">×</button></div>
   <div class="sheet-body">
     <div class="cat">Soirée en cours</div>
     <div class="row2">
@@ -388,6 +388,8 @@ label.f{display:block;margin:14px 0 6px;color:var(--birch-dim);font-size:15px;fo
     <p class="hint">Abonnez-vous au même nom dans l’application ntfy sur vos téléphones.</p>
     <label class="f" for="cServer">Serveur ntfy</label>
     <input id="cServer" placeholder="https://ntfy.sh">
+    <label class="f" for="cRelay">Adresse du relais Google (obligatoire : ntfy refuse les envois directs depuis l’appli)</label>
+    <input id="cRelay" placeholder="https://script.google.com/macros/s/…/exec">
     <button class="btn ghost" id="testSend" style="margin-top:12px;width:100%">Envoyer une notification de test</button>
 
     <div class="cat" style="margin-top:28px">Liaison avec la caisse</div>
@@ -762,6 +764,15 @@ async function postNtfy(body){
     const q = new URLSearchParams({ title: body.title || "", message: body.message || "", priority: String(body.priority || 3) });
     if(body.tags && body.tags.length) q.set("tags", body.tags.join(","));
     if(!navigator.onLine) throw new Error("offline");
+    if(cfg.relay && /^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.relay)){
+      // Relais Google : c'est Google qui transmet à ntfy, ntfy ne bloque pas
+      q.set("topic", body.topic);
+      const r = await fetch(cfg.relay + (cfg.relay.includes("?") ? "&" : "?") + q.toString(), { mode:"no-cors", cache:"no-store", credentials:"omit" });
+      diag.push("R:" + r.type);
+      lastUrl = "";
+      lastDiag = diag.join(" ") + " · relais Google · " + body.topic;
+      netOk = true; return true;
+    }
     const url = serverUrl() + "/" + encodeURIComponent(body.topic) + "/publish?" + q.toString();
     lastUrl = url;
     // Ouverture de l'adresse dans un cadre invisible, sans dire d'où vient la demande :
@@ -1281,7 +1292,7 @@ function fillAdmin(){
   fondueToggle = !!session?.fondue; $("sFondue").classList.toggle("sel", fondueToggle);
   montdorToggle = !!session?.montdor; $("sMontdor").classList.toggle("sel", montdorToggle);
   $("cCats").value = cfg.caisseCats; $("cExtras").value = cfg.extras; updateLinkStatus();
-  $("cTopic").value = cfg.topic; $("cServer").value = cfg.server; $("cName").value = cfg.name; $("cPotato").value = cfg.potato;
+  $("cTopic").value = cfg.topic; $("cServer").value = cfg.server; $("cRelay").value = cfg.relay || ""; $("cName").value = cfg.name; $("cPotato").value = cfg.potato;
   $("cFondueDelay").value = cfg.fondueDelay; $("cMontdorDelay").value = cfg.montdorDelay;
   $("cItems").value = cfg.items; $("cHelp").value = cfg.help; $("cHelpDe").value = cfg.helpDe; $("cHelpEn").value = cfg.helpEn; $("cSpotify").value = cfg.spotify; $("cReview").value = cfg.review;
   $("cBook").value = cfg.book; $("cGift").value = cfg.gift; $("cPhoto").value = cfg.photo || ""; $("cInsta").value = cfg.insta;
@@ -1292,7 +1303,7 @@ $("cfgSave").addEventListener("click", () => {
   const p = $("cPin").value.trim();
   if(!/^\d{4}$/.test(p)){ toast("Le code doit faire 4 chiffres.", true); return; }
   cfg = Object.assign(cfg, {
-    name:$("cName").value.trim() || "Le kota", ...normNtfy($("cTopic").value, $("cServer").value),
+    name:$("cName").value.trim() || "Le kota", ...normNtfy($("cTopic").value, $("cServer").value), relay:$("cRelay").value.trim(),
     pin:p, potato: Math.max(1, parseInt($("cPotato").value, 10) || 15),
     fondueDelay: Math.max(1, parseInt($("cFondueDelay").value, 10) || 15), montdorDelay: Math.max(1, parseInt($("cMontdorDelay").value, 10) || 15),
     caisseCats:$("cCats").value, extras:$("cExtras").value,
@@ -1304,13 +1315,13 @@ $("cfgSave").addEventListener("click", () => {
   store("kota_cfg", cfg); listenAcks(); applyLang(); updateScanTile(); closeSheet(); toast("Réglages enregistrés.");
 });
 $("testSend").addEventListener("click", async () => {
-  const diagWin = window.open("about:blank", "_blank");
-  Object.assign(cfg, normNtfy($("cTopic").value, $("cServer").value));
+  Object.assign(cfg, normNtfy($("cTopic").value, $("cServer").value), { relay:$("cRelay").value.trim() });
+  if(cfg.relay) store("kota_cfg", cfg);
   $("cTopic").value = cfg.topic; $("cServer").value = cfg.server; listenAcks();
   if(await notify("Test", "La tablette du kota est bien reliée. Touchez « On arrive » pour tester la réponse.", { tags:["white_check_mark"] }))
     toast("Résultat du test : " + (lastDiag || "?") + (outbox.length ? " · en attente : " + outbox.length : ""), true);
   // Diagnostic : ouvre la même adresse dans un onglet pour voir la réponse de ntfy
-  if(diagWin && lastUrl) diagWin.location.href = lastUrl.replace("title=", "title=Onglet+");
+
 });
 $("sessionStart").addEventListener("click", () => {
   session = { group:$("sGroup").value.trim(), people:$("sPeople").value.trim(), welcome:$("sWelcome").value.trim(),
