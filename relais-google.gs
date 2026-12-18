@@ -1,6 +1,7 @@
-// Relais Kota -> ntfy (à coller dans un projet Google Apps Script)
-// Google transmet les demandes de la tablette à ntfy, qui refuse les envois directs depuis l'appli.
+// Relais Kota -> ntfy (à coller dans le projet Google Apps Script, à la place de l'ancien texte)
+// Google transmet les demandes de la tablette à ntfy, avec votre jeton de compte ntfy.
 const CANAL = "verger-louves-kota-7Hq2"; // seul canal autorisé
+const JETON = "COLLEZ_ICI_VOTRE_JETON";  // commence par tk_
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
@@ -13,6 +14,7 @@ function doGet(e) {
     method: "post",
     payload: String(p.message || "").slice(0, 3000),
     contentType: "text/plain; charset=utf-8",
+    headers: { Authorization: "Bearer " + JETON },
     muteHttpExceptions: true
   });
   return ContentService.createTextOutput("ntfy " + r.getResponseCode());
