@@ -365,7 +365,7 @@ label.f{display:block;margin:14px 0 6px;color:var(--birch-dim);font-size:15px;fo
 </section>
 
 <section class="sheet" id="sh-admin" role="dialog">
-  <div class="sheet-head"><h3>Espace équipe <small style="font-family:var(--ui);font-size:15px;color:var(--birch-dim)">version 19</small></h3><button class="close" data-close aria-label="Fermer">×</button></div>
+  <div class="sheet-head"><h3>Espace équipe <small style="font-family:var(--ui);font-size:15px;color:var(--birch-dim)">version 20</small></h3><button class="close" data-close aria-label="Fermer">×</button></div>
   <div class="sheet-body">
     <div class="cat">Soirée en cours</div>
     <div class="row2">
@@ -755,28 +755,26 @@ async function notify(title, message, opts = {}){
 }
 let lastDiag = "";
 async function postNtfy(body){
-  const ctl = ("AbortController" in window) ? new AbortController() : null;
-  const tm = setTimeout(() => { if(ctl) ctl.abort(); }, 8000);
+  // Envoi par simple adresse (GET), comme si on tapait l'adresse dans Chrome :
+  // c'est la seule méthode que ntfy.sh accepte encore depuis la tablette.
+  const diag = [];
   try{
-    let r; const diag = [];
-    try{ r = await fetch(serverUrl() + "/", { method:"POST", body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined }); diag.push("A:" + r.status); }
-    catch(e){ r = null; diag.push("A:" + (e && e.name || "err")); }
-    if(!r || !r.ok){
-      // Plan B : envoi simple sur l'adresse du canal (sans JSON ni bouton « On arrive »)
-      const q = new URLSearchParams({ title: body.title || "", priority: String(body.priority || 3) });
-      if(body.tags && body.tags.length) q.set("tags", body.tags.join(","));
-      try{ r = await fetch(serverUrl() + "/" + encodeURIComponent(body.topic) + "?" + q.toString(), { method:"POST", body: body.message || "" }); diag.push("B:" + r.status); }
-      catch(e){ r = null; diag.push("B:" + (e && e.name || "err")); }
+    const q = new URLSearchParams({ title: body.title || "", message: body.message || "", priority: String(body.priority || 3) });
+    if(body.tags && body.tags.length) q.set("tags", body.tags.join(","));
+    if(body.actions && body.actions.length){
+      const a = body.actions[0];
+      q.set("actions", `http, ${a.label}, ${a.url}, method=POST, body=${a.body}, clear=true`);
     }
-    if(!r || !r.ok){
-      // Plan C : le navigateur bloque la réponse (CORS) mais l'envoi part quand même
-      try{ r = await fetch(serverUrl() + "/", { method:"POST", mode:"no-cors", body: JSON.stringify(body) }); diag.push("C:" + r.type); }
-      catch(e){ diag.push("C:" + (e && e.name || "err")); lastDiag = diag.join(" ") + " · " + serverUrl() + " · " + body.topic; throw e; }
-    }
+    const r = await fetch(serverUrl() + "/" + encodeURIComponent(body.topic) + "/publish?" + q.toString(), { mode:"no-cors", cache:"no-store", credentials:"omit" });
+    diag.push("D:" + r.type);
     lastDiag = diag.join(" ") + " · " + serverUrl() + " · " + body.topic;
     netOk = true; return true;
-  }catch(e){ netOk = false; throw e; }
-  finally{ clearTimeout(tm); updateNet(); }
+  }catch(e){
+    diag.push("D:" + (e && e.name || "err"));
+    lastDiag = diag.join(" ") + " · " + serverUrl() + " · " + body.topic;
+    netOk = false; throw e;
+  }
+  finally{ updateNet(); }
 }
 let outbox = load("kota_outbox") || [], netOk = true, flushing = false;
 async function flushOutbox(){
