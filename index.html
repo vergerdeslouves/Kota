@@ -1304,12 +1304,13 @@ $("cfgSave").addEventListener("click", () => {
   store("kota_cfg", cfg); listenAcks(); applyLang(); updateScanTile(); closeSheet(); toast("Réglages enregistrés.");
 });
 $("testSend").addEventListener("click", async () => {
+  const diagWin = window.open("about:blank", "_blank");
   Object.assign(cfg, normNtfy($("cTopic").value, $("cServer").value));
   $("cTopic").value = cfg.topic; $("cServer").value = cfg.server; listenAcks();
   if(await notify("Test", "La tablette du kota est bien reliée. Touchez « On arrive » pour tester la réponse.", { tags:["white_check_mark"] }))
     toast("Résultat du test : " + (lastDiag || "?") + (outbox.length ? " · en attente : " + outbox.length : ""), true);
   // Diagnostic : ouvre la même adresse dans un onglet pour voir la réponse de ntfy
-  if(lastUrl) window.open(lastUrl.replace("title=", "title=Onglet+"), "_blank");
+  if(diagWin && lastUrl) diagWin.location.href = lastUrl.replace("title=", "title=Onglet+");
 });
 $("sessionStart").addEventListener("click", () => {
   session = { group:$("sGroup").value.trim(), people:$("sPeople").value.trim(), welcome:$("sWelcome").value.trim(),
