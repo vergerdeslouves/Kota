@@ -365,7 +365,7 @@ label.f{display:block;margin:14px 0 6px;color:var(--birch-dim);font-size:15px;fo
 </section>
 
 <section class="sheet" id="sh-admin" role="dialog">
-  <div class="sheet-head"><h3>Espace équipe <small style="font-family:var(--ui);font-size:15px;color:var(--birch-dim)">version 23</small></h3><button class="close" data-close aria-label="Fermer">×</button></div>
+  <div class="sheet-head"><h3>Espace équipe <small style="font-family:var(--ui);font-size:15px;color:var(--birch-dim)">version 24</small></h3><button class="close" data-close aria-label="Fermer">×</button></div>
   <div class="sheet-body">
     <div class="cat">Soirée en cours</div>
     <div class="row2">
@@ -767,6 +767,8 @@ async function postNtfy(body){
     if(cfg.relay && /^https:\/\/(script\.google(usercontent)?\.com|(www\.)?vergerdeslouves\.fr)\//.test(cfg.relay)){
       // Relais (site du Verger ou Google) : c'est le serveur qui transmet à ntfy
       q.set("topic", body.topic);
+      const a = body.actions && body.actions[0];
+      if(a){ q.set("ack", String(a.body)); q.set("acklabel", a.label || "On arrive"); }
       const r = await fetch(cfg.relay + (cfg.relay.includes("?") ? "&" : "?") + q.toString(), { mode:"no-cors", cache:"no-store", credentials:"omit" });
       diag.push("R:" + r.type);
       lastUrl = "";
