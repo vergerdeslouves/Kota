@@ -365,7 +365,7 @@ label.f{display:block;margin:14px 0 6px;color:var(--birch-dim);font-size:15px;fo
 </section>
 
 <section class="sheet" id="sh-admin" role="dialog">
-  <div class="sheet-head"><h3>Espace équipe <small style="font-family:var(--ui);font-size:15px;color:var(--birch-dim)">version 21</small></h3><button class="close" data-close aria-label="Fermer">×</button></div>
+  <div class="sheet-head"><h3>Espace équipe <small style="font-family:var(--ui);font-size:15px;color:var(--birch-dim)">version 22</small></h3><button class="close" data-close aria-label="Fermer">×</button></div>
   <div class="sheet-body">
     <div class="cat">Soirée en cours</div>
     <div class="row2">
@@ -753,7 +753,7 @@ async function notify(title, message, opts = {}){
     return id;
   }
 }
-let lastDiag = "";
+let lastDiag = "", lastUrl = "";
 async function postNtfy(body){
   // Envoi par simple adresse (GET), comme si on tapait l'adresse dans Chrome :
   // c'est la seule méthode que ntfy.sh accepte encore depuis la tablette.
@@ -763,6 +763,7 @@ async function postNtfy(body){
     if(body.tags && body.tags.length) q.set("tags", body.tags.join(","));
     if(!navigator.onLine) throw new Error("offline");
     const url = serverUrl() + "/" + encodeURIComponent(body.topic) + "/publish?" + q.toString();
+    lastUrl = url;
     // Ouverture de l'adresse dans un cadre invisible, sans dire d'où vient la demande :
     // exactement comme quand on tape l'adresse dans Chrome.
     await new Promise(res => {
@@ -1307,6 +1308,8 @@ $("testSend").addEventListener("click", async () => {
   $("cTopic").value = cfg.topic; $("cServer").value = cfg.server; listenAcks();
   if(await notify("Test", "La tablette du kota est bien reliée. Touchez « On arrive » pour tester la réponse.", { tags:["white_check_mark"] }))
     toast("Résultat du test : " + (lastDiag || "?") + (outbox.length ? " · en attente : " + outbox.length : ""), true);
+  // Diagnostic : ouvre la même adresse dans un onglet pour voir la réponse de ntfy
+  if(lastUrl) window.open(lastUrl.replace("title=", "title=Onglet+"), "_blank");
 });
 $("sessionStart").addEventListener("click", () => {
   session = { group:$("sGroup").value.trim(), people:$("sPeople").value.trim(), welcome:$("sWelcome").value.trim(),
